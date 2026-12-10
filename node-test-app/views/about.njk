@@ -230,11 +230,11 @@
             </p>
             <ol class="space-y-2 text-sm text-gray-600 mb-4 list-none">
                 {% set webhook_steps = [
-                    'Create a subscriber: <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">POST https://event.prd.sdk.akeneo.cloud/api/v1/subscribers</code>, authenticated with your PIM connection\'s <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">X-PIM-URL</code>, <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">X-PIM-TOKEN</code> and <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">X-PIM-CLIENT-ID</code> headers. Save the returned subscriber <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">id</code>.',
-                    'Create a subscription on that subscriber: <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">POST /api/v1/subscribers/{id}/subscriptions</code> with <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">events: ["com.akeneo.pim.v1.product.updated"]</code>, <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">type: "https"</code>, and <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">config.url</code> set to <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">https://your-app-url/webhook/product-updated</code>.',
-                    'Set <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">config.secret.primary</code> (and optionally <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">secondary</code>) in that same request — these become the signing secrets.',
-                    'Copy the secret(s) into <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">AKENEO_WEBHOOK_SECRET</code>. The app validates against both the primary and secondary signature headers, so you can rotate without downtime.',
-                    'Activation isn\'t instant — Akeneo notes it can take a few minutes after creating or updating a subscription.'
+                    'Open the <a href="/subscription" class="text-indigo-600 hover:text-indigo-800">Subscription</a> screen and click <strong class="text-gray-700">Create subscription</strong>. The app creates a subscriber and a subscription through the Event Platform API, authenticated with your PIM connection (<code class="text-xs bg-gray-100 px-1 py-0.5 rounded">X-PIM-URL</code>, <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">X-PIM-TOKEN</code>, <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">X-PIM-CLIENT-ID</code>), for the events in <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">EVENT_PLATFORM_EVENTS</code>.',
+                    'Events are delivered to <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">APP_PUBLIC_URL/webhook/product-updated</code>, signed with a secret the app generates and stores. Each event is saved (see <a href="/events" class="text-indigo-600 hover:text-indigo-800">Events</a>), deduplicated by its id, and queued as a sync. When the queue is too long, or something fails, the webhook answers 429 so the platform slows down and redelivers instead of counting a failure.',
+                    'If the platform suspends the subscription (destination down, success rate under 90%), it notifies <code class="text-xs bg-gray-100 px-1 py-0.5 rounded">/webhook/notifications</code>. The supervisor in the worker checks the app\'s health, resumes the subscription with a growing backoff, then replays the events captured meanwhile (kept 10 days, one replay a day).',
+                    'Every decision is journaled in <a href="/subscription/logs" class="text-indigo-600 hover:text-indigo-800">Subscription › Logs</a>, next to the Event Platform\'s own logs (deliveries, errors, actions; 30 days).',
+                    'Activation isn\'t instant — Akeneo notes it can take a few minutes after creating or updating a subscription. Use <strong class="text-gray-700">Suspend</strong>, update products, then <strong class="text-gray-700">Resume</strong> to demo capture and replay.'
                 ] %}
                 {% for item in webhook_steps %}
                 <li class="flex gap-3">
@@ -254,7 +254,35 @@
                     <tbody>
                         <tr class="bg-white">
                             <td class="px-4 py-2.5 font-mono text-xs text-indigo-700">AKENEO_WEBHOOK_SECRET</td>
-                            <td class="px-4 py-2.5 text-gray-600">Signing secret(s) set on the Event Platform subscription. Comma-separate two values during key rotation.</td>
+                            <td class="px-4 py-2.5 text-gray-600">Optional extra signing secret(s), for a subscription created by hand or during key rotation. Comma-separated. The subscription created from the app stores its own secret.</td>
+                        </tr>
+                        <tr class="bg-white border-t border-gray-100">
+                            <td class="px-4 py-2.5 font-mono text-xs text-indigo-700">APP_PUBLIC_URL</td>
+                            <td class="px-4 py-2.5 text-gray-600">Required. Public https URL of this app, used for the webhook and notification URLs. Set it on each environment; the subscription cannot be created without it.</td>
+                        </tr>
+                        <tr class="bg-white border-t border-gray-100">
+                            <td class="px-4 py-2.5 font-mono text-xs text-indigo-700">EVENT_PLATFORM_URL</td>
+                            <td class="px-4 py-2.5 text-gray-600">Event Platform API base URL (default https://event.prd.sdk.akeneo.cloud/api/v1).</td>
+                        </tr>
+                        <tr class="bg-white border-t border-gray-100">
+                            <td class="px-4 py-2.5 font-mono text-xs text-indigo-700">EVENT_PLATFORM_EVENTS</td>
+                            <td class="px-4 py-2.5 text-gray-600">Comma-separated event types to subscribe to (default com.akeneo.pim.v1.product.updated). Recreate the subscription after changing it.</td>
+                        </tr>
+                        <tr class="bg-white border-t border-gray-100">
+                            <td class="px-4 py-2.5 font-mono text-xs text-indigo-700">EVENT_PLATFORM_TECHNICAL_EMAIL</td>
+                            <td class="px-4 py-2.5 text-gray-600">Contact email of the subscriber, which also receives status notifications.</td>
+                        </tr>
+                        <tr class="bg-white border-t border-gray-100">
+                            <td class="px-4 py-2.5 font-mono text-xs text-indigo-700">AUTO_RECOVERY_ENABLED / AUTO_REPLAY_ENABLED</td>
+                            <td class="px-4 py-2.5 text-gray-600">Let the supervisor resume a suspended subscription and replay the captured events (default true).</td>
+                        </tr>
+                        <tr class="bg-white border-t border-gray-100">
+                            <td class="px-4 py-2.5 font-mono text-xs text-indigo-700">AUTO_RECREATE</td>
+                            <td class="px-4 py-2.5 text-gray-600">Recreate the subscription if the platform no longer knows it (default false).</td>
+                        </tr>
+                        <tr class="bg-white border-t border-gray-100">
+                            <td class="px-4 py-2.5 font-mono text-xs text-indigo-700">WEBHOOK_BACKPRESSURE_BACKLOG</td>
+                            <td class="px-4 py-2.5 text-gray-600">Queue depth above which the webhook answers 429 (default 5000, 0 disables).</td>
                         </tr>
                     </tbody>
                 </table>

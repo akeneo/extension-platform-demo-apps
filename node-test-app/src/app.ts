@@ -10,14 +10,23 @@ import statsRouter     from './routes/stats';
 import imagesRouter    from './routes/images';
 import pagesRouter     from './routes/pages';
 import logsRouter      from './routes/logs';
+import notificationsRouter from './routes/notifications';
+import subscriptionRouter  from './routes/subscription';
+import eventsRouter        from './routes/events';
 
 const app = express();
 
+// Event Platform deliveries can carry many events at once: the 100kb default
+// answers 413, which the platform counts as a failed delivery.
+const BODY_LIMIT = process.env.BODY_LIMIT ?? '10mb';
+
 app.use(express.json({
+  limit: BODY_LIMIT,
   verify: (req: any, _res, buf) => { req.rawBody = buf.toString('utf8'); },
 }));
 app.use(express.urlencoded({
   extended: true,
+  limit: BODY_LIMIT,
   verify: (req: any, _res, buf) => { req.rawBody ??= buf.toString('utf8'); },
 }));
 
@@ -40,12 +49,15 @@ env.addFilter('dateformat', (value: string | null) => {
 // Routes
 app.use(syncRouter);
 app.use(webhookRouter);
+app.use(notificationsRouter);
 app.use(imagesRouter);
 app.use(catalogueRouter);
 app.use(productRouter);
 app.use(statsRouter);
 app.use(pagesRouter);
 app.use(logsRouter);
+app.use(subscriptionRouter);
+app.use(eventsRouter);
 
 // 404 fallback
 app.use((_req: Request, res: Response) => {

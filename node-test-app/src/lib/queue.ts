@@ -85,6 +85,25 @@ export async function publishRetry(attemptId: number, data: SyncJobData, current
   });
 }
 
+export interface QueueDepth {
+  ready: number;        // messages waiting on the main queue
+  consumers: number;    // workers currently connected
+  retryPending: number; // messages waiting out their backoff in the retry queues
+}
+
+// Reads the live depth of the main queue and its retry queues. Used by the
+// webhook's backpressure and by the supervisor's health check before resuming
+// a suspended subscription.
+export async function getQueueDepth(): Promise<QueueDepth> {
+  const channel = await getChannel();
+  const main = await channel.checkQueue(QUEUE_NAME);
+  let retryPending = 0;
+  for (let i = 0; i < RETRY_DELAYS_MS.length; i++) {
+    retryPending += (await channel.checkQueue(retryQueueName(i))).messageCount;
+  }
+  return { ready: main.messageCount, consumers: main.consumerCount, retryPending };
+}
+
 export async function closeConnection(): Promise<void> {
   const connection = await connectionPromise?.catch(() => null);
   await connection?.close().catch(() => {});

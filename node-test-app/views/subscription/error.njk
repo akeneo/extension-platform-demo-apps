@@ -1,0 +1,17 @@
+{% extends 'base.njk' %}
+
+{% block title %}Subscription error — Akeneo Marketplace{% endblock %}
+
+{% block body %}
+<main class="max-w-7xl mx-auto px-6 py-8">
+    <div class="bg-red-50 border border-red-200 rounded-xl p-6">
+        <h2 class="text-lg font-semibold text-red-800 mb-2">
+            Action "{{ action }}" failed
+        </h2>
+        <p class="text-sm text-red-700 font-mono break-all">{{ message }}</p>
+        <a href="/subscription" class="inline-block mt-4 text-sm text-indigo-600 hover:text-indigo-800 font-medium">
+            ← Back
+        </a>
+    </div>
+</main>
+{% endblock %}

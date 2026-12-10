@@ -44,9 +44,36 @@ AKENEO_DESCRIPTION_ATTRIBUTE
 AKENEO_SYNC_SECRET       HMAC-SHA512 secret(s) for Action UI Extension, comma-sep
 AKENEO_WEBHOOK_SECRET    HMAC-SHA256 secret(s) for Event Platform webhook, comma-sep
 PRICE_API_URL
+APP_PUBLIC_URL           required — public https URL of the app (webhook + notifications)
+EVENT_PLATFORM_URL       https://event.prd.sdk.akeneo.cloud/api/v1
+EVENT_PLATFORM_EVENTS    comma-sep event types (default com.akeneo.pim.v1.product.updated)
+EVENT_PLATFORM_TECHNICAL_EMAIL
+AUTO_RECOVERY_ENABLED    true  — supervisor resumes a system-suspended subscription
+AUTO_REPLAY_ENABLED      true  — supervisor replays events captured during a suspension
+AUTO_RECREATE            false — recreate the subscription if the platform lost it
+SUPERVISOR_INTERVAL_MS   60000
+RECOVERY_MAX_BACKLOG     500   — max queue backlog to consider the app healthy
+WEBHOOK_BACKPRESSURE_BACKLOG 5000 — queue depth above which the webhook answers 429
 PRODUCT_IMAGES_DIR   /var/product-images
 PORT                 3000
 ```
+
+## Akeneo Event Platform
+
+The app manages its own Event Platform subscription (Subscription screen):
+
+- `src/services/eventPlatformClient.ts` — Event Platform API (subscriber, subscription,
+  suspend/resume, replay, platform logs), authenticated with the PIM connection token.
+- `src/routes/webhook.ts` — `POST /webhook/product-updated`: HMAC check, saves each event
+  in `event_log`, dedups by event id, flags replayed events, queues a sync; answers 429
+  (never 5xx) on backpressure or failure so the platform redelivers.
+- `src/routes/notifications.ts` — `POST /webhook/notifications` (suspended / revoked /
+  resumed) and `GET /health`.
+- `src/services/subscriptionRecovery.ts` + `src/workers/supervisor.ts` — runs in the
+  worker every minute under a Postgres advisory lock: polls the status, resumes after a
+  health check with backoff, replays captured events and follows the replay.
+- Screens: `/subscription`, `/subscription/logs` (app journal + platform logs),
+  `/events` (received events and the sync each triggered).
 
 ## Local dev
 

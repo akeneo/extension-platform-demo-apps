@@ -1,0 +1,171 @@
+{% extends 'base.njk' %}
+
+{% block title %}Events — Akeneo Marketplace{% endblock %}
+
+{% block body %}
+<main class="max-w-7xl mx-auto px-6 py-8 space-y-6">
+
+    <div class="flex items-center justify-between">
+        <div>
+            <h2 class="text-lg font-semibold text-gray-800">Received events</h2>
+            <p class="text-sm text-gray-500 mt-0.5">
+                CloudEvents delivered by the Akeneo Event Platform on <code class="text-xs">/webhook/product-updated</code>,
+                and the sync each one triggered. Last 1,000 events, kept 14 days.
+            </p>
+        </div>
+        <div class="flex items-center gap-2">
+            <a href="/subscription" class="text-sm text-indigo-600 hover:text-indigo-800 font-medium mr-2">Subscription →</a>
+            <select id="status-filter" class="text-xs border border-gray-200 rounded-lg px-2 py-1.5 text-gray-600 focus:outline-none focus:ring-1 focus:ring-indigo-400">
+                <option value="">All statuses</option>
+                <option value="queued">Queued</option>
+                <option value="running">Running</option>
+                <option value="completed">Completed</option>
+                <option value="failed">Failed</option>
+                <option value="ignored">Ignored</option>
+            </select>
+            <label class="flex items-center gap-1 text-xs text-gray-600">
+                <input id="replayed-filter" type="checkbox"> replayed only
+            </label>
+            <button id="refresh-btn" class="flex items-center gap-1.5 text-xs text-indigo-600 hover:text-indigo-800 font-medium px-3 py-1.5 rounded-lg border border-indigo-200 hover:border-indigo-400 transition-colors">
+                ↻ Refresh
+            </button>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-3" id="counters">
+        {% for key, label in [['received', 'Received'], ['completed', 'Completed'], ['running', 'Running'], ['queued', 'Queued'], ['failed', 'Failed'], ['ignored', 'Ignored'], ['queue', 'Queue (ready / retry / workers)']] %}
+        <div class="bg-white rounded-xl border border-gray-200 shadow-sm px-4 py-3">
+            <div class="text-xs text-gray-400 uppercase tracking-wide">{{ label }}</div>
+            <div class="text-xl font-semibold text-gray-800 mt-1" data-counter="{{ key }}">—</div>
+        </div>
+        {% endfor %}
+    </div>
+
+    <div class="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
+        <table class="w-full text-sm">
+            <thead class="bg-gray-50 border-b border-gray-200">
+                <tr>
+                    <th class="text-left px-4 py-3 font-medium text-gray-500 text-xs uppercase tracking-wide w-36">Received</th>
+                    <th class="text-left px-4 py-3 font-medium text-gray-500 text-xs uppercase tracking-wide">Event</th>
+                    <th class="text-left px-4 py-3 font-medium text-gray-500 text-xs uppercase tracking-wide">Subject</th>
+                    <th class="text-left px-4 py-3 font-medium text-gray-500 text-xs uppercase tracking-wide w-44">Status</th>
+                    <th class="text-right px-4 py-3 font-medium text-gray-500 text-xs uppercase tracking-wide w-24">Synced</th>
+                    <th class="text-right px-4 py-3 font-medium text-gray-500 text-xs uppercase tracking-wide w-24">Duration</th>
+                </tr>
+            </thead>
+            <tbody id="events-tbody" class="divide-y divide-gray-100"></tbody>
+        </table>
+        <div id="events-empty" class="hidden text-center py-16 text-gray-400">
+            <p class="text-4xl mb-3">📭</p>
+            <p class="text-sm font-medium">No event received yet</p>
+            <p class="text-xs mt-1">Create the subscription, then update a product in the PIM.</p>
+        </div>
+        <div class="flex items-center justify-between px-4 py-3 border-t border-gray-100 text-xs text-gray-500">
+            <span id="pg-range">—</span>
+            <div class="flex items-center gap-2">
+                <button id="pg-prev" class="px-2.5 py-1 rounded border border-gray-200 text-gray-600 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed">← Newer</button>
+                <button id="pg-next" class="px-2.5 py-1 rounded border border-gray-200 text-gray-600 hover:border-gray-300 disabled:opacity-40 disabled:cursor-not-allowed">Older →</button>
+            </div>
+        </div>
+    </div>
+
+</main>
+{% endblock %}
+
+{% block javascripts %}
+<script>
+(function () {
+    const PAGE = 50;
+    let offset = 0;
+    const tbody = document.getElementById('events-tbody');
+    const empty = document.getElementById('events-empty');
+    const statusFilter = document.getElementById('status-filter');
+    const replayedFilter = document.getElementById('replayed-filter');
+    const pgRange = document.getElementById('pg-range');
+    const pgPrev = document.getElementById('pg-prev');
+    const pgNext = document.getElementById('pg-next');
+
+    const STATUS = {
+        queued:    'bg-gray-100 text-gray-600',
+        running:   'bg-amber-100 text-amber-700',
+        completed: 'bg-green-100 text-green-700',
+        failed:    'bg-red-100 text-red-700',
+        ignored:   'bg-slate-100 text-slate-500',
+    };
+
+    function esc(str) {
+        return String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function fmtAbs(ms) {
+        if (!ms) return '—';
+        const d = new Date(ms);
+        const time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        return d.toDateString() === new Date().toDateString() ? time : d.toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + time;
+    }
+    function fmtDuration(ms) {
+        if (ms === null || ms === undefined) return '—';
+        return ms < 1000 ? ms + ' ms' : (ms / 1000).toFixed(1) + ' s';
+    }
+    function shortType(type) {
+        return String(type ?? '—').replace('com.akeneo.pim.v1.', '');
+    }
+    function setCounter(key, value) {
+        document.querySelector('[data-counter="' + key + '"]').textContent = value;
+    }
+
+    function row(e) {
+        const replay = e.replayed
+            ? '<span class="ml-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-indigo-100 text-indigo-700" title="replayed ' + esc(fmtAbs(e.replayedAt)) + '">replay</span>'
+            : '';
+        const reason = e.reason ? '<div class="text-xs text-gray-500 mt-1 break-words">' + esc(e.reason) + '</div>' : '';
+        const retries = e.attempts > 1 ? ' <span class="text-xs text-gray-400">(' + e.attempts + ' tries)</span>' : '';
+        return '<tr class="align-top hover:bg-gray-50">'
+            + '<td class="px-4 py-2.5 text-xs text-gray-500 whitespace-nowrap">' + esc(fmtAbs(e.receivedAt)) + '</td>'
+            + '<td class="px-4 py-2.5"><span class="font-mono text-xs text-gray-700">' + esc(shortType(e.eventType)) + '</span>' + replay
+            +   '<details class="mt-1"><summary class="text-xs text-gray-400 cursor-pointer">payload · ' + esc(e.eventId ?? 'no id') + '</summary>'
+            +   '<pre class="text-xs bg-gray-50 rounded p-2 mt-1 overflow-x-auto max-w-2xl">' + esc(JSON.stringify(e.payload, null, 2)) + '</pre></details></td>'
+            + '<td class="px-4 py-2.5 font-mono text-xs text-gray-700 break-all">' + esc(e.subject ?? '—') + '</td>'
+            + '<td class="px-4 py-2.5"><span class="px-2 py-0.5 rounded text-xs font-medium ' + (STATUS[e.status] || STATUS.queued) + '">' + esc(e.status) + '</span>' + retries + reason + '</td>'
+            + '<td class="px-4 py-2.5 text-right text-gray-700">' + (e.synced ?? '—') + '</td>'
+            + '<td class="px-4 py-2.5 text-right text-gray-500 text-xs">' + esc(fmtDuration(e.duration)) + '</td>'
+            + '</tr>';
+    }
+
+    async function load() {
+        const params = new URLSearchParams({ limit: PAGE, offset });
+        if (statusFilter.value) params.set('status', statusFilter.value);
+        if (replayedFilter.checked) params.set('replayed', 'true');
+        try {
+            const res = await fetch('/api/events?' + params);
+            const data = await res.json();
+            tbody.innerHTML = data.entries.map(row).join('');
+            empty.classList.toggle('hidden', data.entries.length > 0);
+            const received = Object.values(data.counts).reduce((a, b) => a + b, 0);
+            setCounter('received', received);
+            for (const key of ['completed', 'running', 'queued', 'failed', 'ignored']) setCounter(key, data.counts[key] ?? 0);
+            pgRange.textContent = data.total ? (offset + 1) + '–' + Math.min(offset + PAGE, data.total) + ' of ' + data.total : '—';
+            pgPrev.disabled = offset === 0;
+            pgNext.disabled = offset + PAGE >= data.total;
+        } catch (err) {
+            console.error(err);
+        }
+        try {
+            const res = await fetch('/api/queue');
+            const q = await res.json();
+            setCounter('queue', res.ok ? q.ready + ' / ' + q.retryPending + ' / ' + q.consumers : 'unavailable');
+        } catch (_) {
+            setCounter('queue', 'unavailable');
+        }
+    }
+
+    statusFilter.addEventListener('change', () => { offset = 0; load(); });
+    replayedFilter.addEventListener('change', () => { offset = 0; load(); });
+    document.getElementById('refresh-btn').addEventListener('click', load);
+    pgPrev.addEventListener('click', () => { offset = Math.max(0, offset - PAGE); load(); });
+    pgNext.addEventListener('click', () => { offset += PAGE; load(); });
+
+    load();
+    setInterval(() => { if (offset === 0 && !document.querySelector('details[open]')) load(); }, 5000);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,274 @@
+{% extends 'base.njk' %}
+
+{% block title %}Subscription — Akeneo Marketplace{% endblock %}
+
+{% macro levelBadge(level) %}
+    {% if level == 'error' %}
+    <span class="inline-block px-2 py-0.5 rounded text-xs font-medium bg-red-100 text-red-700">error</span>
+    {% elif level == 'warn' %}
+    <span class="inline-block px-2 py-0.5 rounded text-xs font-medium bg-amber-100 text-amber-700">warn</span>
+    {% else %}
+    <span class="inline-block px-2 py-0.5 rounded text-xs font-medium bg-gray-100 text-gray-600">info</span>
+    {% endif %}
+{% endmacro %}
+
+{% block body %}
+<main class="max-w-7xl mx-auto px-6 py-8 space-y-6">
+
+    <div class="flex items-end justify-between">
+        <div>
+            <h2 class="text-lg font-semibold text-gray-800">Event Platform subscription</h2>
+            <p class="text-sm text-gray-500 mt-0.5">
+                Subscription to the PIM's events on the Akeneo Event Platform: each event re-syncs the product in the catalogue.
+            </p>
+        </div>
+        <div class="flex items-center gap-4">
+            <a href="/events" class="text-sm text-indigo-600 hover:text-indigo-800 font-medium">Received events →</a>
+            <a href="/subscription/logs" class="text-sm text-indigo-600 hover:text-indigo-800 font-medium">Subscription logs →</a>
+        </div>
+    </div>
+
+    {% if not publicUrlSet %}
+    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+        <code>APP_PUBLIC_URL</code> is not set: the Event Platform could not reach the webhook. Set it to this app's public https URL before creating the subscription.
+    </div>
+    {% endif %}
+
+    {% if flash %}
+    <div class="bg-indigo-50 border border-indigo-200 rounded-xl p-4 text-sm text-indigo-800">{{ flash }}</div>
+    {% endif %}
+
+    {% if refreshError %}
+    <div class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
+        Could not refresh the live status: <span class="font-mono">{{ refreshError }}</span>
+    </div>
+    {% endif %}
+
+    <section class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <div class="flex items-center justify-between mb-5">
+            <div class="flex items-center gap-3">
+                <span class="text-sm font-medium text-gray-600">Status</span>
+                {% if subscription and subscription.subscriptionId %}
+                    {% if isEnabled %}
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
+                        <span class="w-2 h-2 rounded-full bg-green-500"></span>
+                        Enabled{% if subscription.status %} ({{ subscription.status }}){% endif %}
+                    </span>
+                    {% else %}
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-red-100 text-red-700">
+                        <span class="w-2 h-2 rounded-full bg-red-500"></span>
+                        Disabled{% if subscription.status %} ({{ subscription.status }}){% endif %}
+                    </span>
+                    {% endif %}
+                {% else %}
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
+                        <span class="w-2 h-2 rounded-full bg-gray-400"></span>
+                        No subscription
+                    </span>
+                {% endif %}
+            </div>
+
+            <div class="flex items-center gap-2">
+                {% if subscription and subscription.subscriptionId %}
+                    {% if isEnabled %}
+                    <form method="post" action="/subscription/suspend"
+                          onsubmit="return confirm('Suspend the subscription? Events are captured by the platform and can be replayed after a resume. A manual suspension is not resumed automatically.');">
+                        <button type="submit"
+                                class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 py-2 rounded-lg transition-colors">
+                            Suspend
+                        </button>
+                    </form>
+                    {% else %}
+                    <form method="post" action="/subscription/enable">
+                        <button type="submit"
+                                class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors">
+                            Resume
+                        </button>
+                    </form>
+                    {% endif %}
+                <form method="post" action="/subscription/recreate"
+                      onsubmit="return confirm('Delete the current subscription and create a fresh one with the current event list? Events captured during a suspension are lost.');">
+                    <button type="submit"
+                            class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-sm font-medium px-4 py-2 rounded-lg transition-colors">
+                        Recreate
+                    </button>
+                </form>
+                {% else %}
+                <form method="post" action="/subscription/create">
+                    <button type="submit"
+                            class="bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-medium px-4 py-2 rounded-lg transition-colors">
+                        Create subscription
+                    </button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+
+        <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+            <div>
+                <dt class="text-xs text-gray-400 uppercase tracking-wide">Destination (webhook)</dt>
+                <dd class="font-mono text-gray-700 break-all">{{ destinationUrl }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs text-gray-400 uppercase tracking-wide">Events</dt>
+                <dd class="font-mono text-gray-700 break-all">{{ events | join(', ') }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs text-gray-400 uppercase tracking-wide">Subscriber ID</dt>
+                <dd class="font-mono text-gray-700 break-all">{{ subscription.subscriberId if subscription else '—' }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs text-gray-400 uppercase tracking-wide">Subscription ID</dt>
+                <dd class="font-mono text-gray-700 break-all">{{ subscription.subscriptionId if subscription else '—' }}</dd>
+            </div>
+            <div>
+                <dt class="text-xs text-gray-400 uppercase tracking-wide">Status notifications</dt>
+                <dd class="text-gray-700 break-all">
+                    {% if subscription and subscription.notificationUrl %}
+                    <span class="font-mono">{{ subscription.notificationUrl }}</span> + email
+                    {% else %}
+                    email only
+                    {% endif %}
+                </dd>
+            </div>
+            <div>
+                <dt class="text-xs text-gray-400 uppercase tracking-wide">Last checked</dt>
+                <dd class="text-gray-700">{{ subscription.lastCheckedAt | dateformat if subscription and subscription.lastCheckedAt else '—' }}</dd>
+            </div>
+        </dl>
+    </section>
+
+    {% if subscription and subscription.subscriptionId %}
+    <section class="bg-white rounded-xl border border-gray-200 shadow-sm p-6 space-y-4">
+        <div class="flex items-center justify-between">
+            <div>
+                <h3 class="text-sm font-semibold text-gray-800">Recovery</h3>
+                <p class="text-xs text-gray-500 mt-0.5">
+                    Automatic resume {{ 'on' if autoRecovery else 'off' }} · automatic replay {{ 'on' if autoReplay else 'off' }}
+                    · captured events are kept 10 days by the platform
+                </p>
+            </div>
+            <div class="flex flex-wrap items-center gap-2 justify-end">
+                <form method="post" action="/subscription/health">
+                    <button class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-medium px-3 py-1.5 rounded-lg">Check health</button>
+                </form>
+                <form method="post" action="/subscription/dry-run">
+                    <button class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-medium px-3 py-1.5 rounded-lg">Captured events?</button>
+                </form>
+                <form method="post" action="/subscription/replay">
+                    <button class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-medium px-3 py-1.5 rounded-lg">Replay now</button>
+                </form>
+                <form method="post" action="/subscription/notifications">
+                    <button class="bg-white border border-gray-300 hover:bg-gray-50 text-gray-700 text-xs font-medium px-3 py-1.5 rounded-lg">Reconfigure notifications</button>
+                </form>
+            </div>
+        </div>
+
+        {% if isSuspended %}
+        <div class="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800 space-y-1">
+            <p class="font-medium">
+                Suspended{% if subscription.suspendedAt %} since {{ subscription.suspendedAt | dateformat }}{% endif %}
+                {% if subscription.suspensionSource %} — by {{ 'the platform' if subscription.suspensionSource == 'system' else 'a user' }}{% endif %}
+            </p>
+            {% if subscription.suspensionReason %}<p>Reason: {{ subscription.suspensionReason }}</p>{% endif %}
+            {% if subscription.suspensionSource == 'system' and autoRecovery %}
+            <p>Next automatic resume attempt: {{ subscription.nextResumeAt | dateformat if subscription.nextResumeAt else 'next supervisor pass' }}
+               ({{ subscription.resumeAttempts }} attempt(s) so far) — only once the app is healthy.</p>
+            {% elif subscription.suspensionSource == 'user' %}
+            <p>A manual suspension is not resumed automatically — use “Resume”.</p>
+            {% elif not subscription.suspensionSource %}
+            <p>Not handled yet — the supervisor (worker process) picks it up on its next pass.</p>
+            {% endif %}
+        </div>
+        {% elif isRevoked %}
+        <div class="bg-red-50 border border-red-200 rounded-lg p-4 text-sm text-red-800">
+            Revoked — the app or connection was removed from the PIM. It cannot be resumed; create a new subscription.
+        </div>
+        {% elif replayRunning %}
+        <p class="text-sm text-gray-500">A replay is running — see its progress below.</p>
+        {% elif subscription.replayPending %}
+        <div class="bg-indigo-50 border border-indigo-200 rounded-lg p-4 text-sm text-indigo-800">
+            Captured events waiting to be replayed —
+            {% if autoReplay %}next automatic attempt {{ subscription.nextReplayAt | dateformat if subscription.nextReplayAt else 'on the next supervisor pass' }}.
+            {% else %}automatic replay is off, use “Replay now”.{% endif %}
+        </div>
+        {% else %}
+        <p class="text-sm text-gray-500">Nothing to recover.</p>
+        {% endif %}
+
+        {% if replays.length %}
+        <div>
+            <div class="flex items-center justify-between mb-2">
+                <h4 class="text-xs text-gray-400 uppercase tracking-wide">Replays</h4>
+                <form method="post" action="/subscription/replay/refresh">
+                    <button class="text-xs text-indigo-600 hover:text-indigo-800 font-medium">Refresh status</button>
+                </form>
+            </div>
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-xs text-gray-400">
+                        <th class="py-1 font-medium">Requested</th>
+                        <th class="py-1 font-medium">Status</th>
+                        <th class="py-1 font-medium w-1/3">Progress</th>
+                        <th class="py-1 font-medium">Retried / expired</th>
+                        <th class="py-1 font-medium">By</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-gray-100">
+                {% for replay in replays %}
+                    {% set total = replay.expectedCount or replay.claimedCount or 0 %}
+                    {% set pct = ((replay.deliveredCount / total) * 100) | round if total else (100 if replay.status == 'completed' else 0) %}
+                    <tr>
+                        <td class="py-2 text-gray-700">{{ replay.requestedAt | dateformat }}</td>
+                        <td class="py-2">
+                            <span class="px-2 py-0.5 rounded text-xs font-medium
+                                {% if replay.status == 'completed' %}bg-green-100 text-green-700
+                                {% elif replay.status in ['partial', 'aborted', 'failed'] %}bg-red-100 text-red-700
+                                {% else %}bg-indigo-100 text-indigo-700{% endif %}">{{ replay.status }}</span>
+                            {% if replay.terminalReason %}<div class="text-xs text-gray-500 mt-1">{{ replay.terminalReason }}</div>{% endif %}
+                        </td>
+                        <td class="py-2">
+                            <div class="h-2 bg-gray-100 rounded-full overflow-hidden">
+                                <div class="h-2 bg-indigo-500" style="width: {{ pct if pct <= 100 else 100 }}%"></div>
+                            </div>
+                            <div class="text-xs text-gray-500 mt-1">{{ replay.deliveredCount }} / {{ replay.expectedCount if replay.expectedCount != null else '?' }} delivered</div>
+                        </td>
+                        <td class="py-2 text-gray-700">{{ replay.retryCount }} / {{ replay.expiredCount }}</td>
+                        <td class="py-2 text-gray-500">{{ replay.source }}</td>
+                    </tr>
+                {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% endif %}
+    </section>
+    {% endif %}
+
+    <section class="bg-white rounded-xl border border-gray-200 shadow-sm p-6">
+        <div class="flex items-center justify-between mb-3">
+            <h3 class="text-sm font-semibold text-gray-800">Recent activity</h3>
+            <a href="/subscription/logs" class="text-xs text-indigo-600 hover:text-indigo-800 font-medium">All logs →</a>
+        </div>
+        {% if activity.length %}
+        <ul class="divide-y divide-gray-100 text-sm">
+            {% for entry in activity %}
+            <li class="py-2 flex items-start gap-3">
+                <span class="text-xs text-gray-400 w-36 shrink-0">{{ entry.createdAt | dateformat }}</span>
+                {{ levelBadge(entry.level) }}
+                <span class="text-xs text-gray-500 w-28 shrink-0">{{ entry.type }} · {{ entry.source }}</span>
+                <span class="text-gray-700 break-words">{{ entry.message }}</span>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <p class="text-sm text-gray-500">No activity recorded yet.</p>
+        {% endif %}
+    </section>
+
+    <p class="text-xs text-gray-400">
+        The destination comes from <code>APP_PUBLIC_URL</code>. Make sure it is publicly reachable
+        (ngrok tunnel / Upsun URL) before creating the subscription. Status notifications need it to be https.
+    </p>
+
+</main>
+{% endblock %}

@@ -3,6 +3,7 @@ import { QUEUE_NAME, QueueMessage, MAX_RETRIES, assertTopology, publishRetry } f
 import { db } from '../lib/db';
 import * as syncService from '../services/productSyncService';
 import { runWithApiCallTracking } from '../lib/apiCallTracker';
+import { startSupervisor } from './supervisor';
 
 const rabbitmqUrl = process.env.RABBITMQ_URL ?? 'amqp://guest:guest@localhost:5672/';
 const CONCURRENCY = 2;
@@ -75,6 +76,11 @@ async function run(): Promise<void> {
   }, { noAck: false });
 
   console.log(`[worker] Listening on queue "${QUEUE_NAME}"…`);
+
+  // Event Platform subscription supervisor (resume after a suspension, replay
+  // of the captured events). Started once the consumer is up, so its health
+  // check sees this worker as a consumer of the queue.
+  startSupervisor();
 }
 
 run().catch(e => {

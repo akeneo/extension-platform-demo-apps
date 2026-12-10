@@ -31,6 +31,7 @@ applications:
                 NODE_ENV: production
                 PRODUCT_IMAGES_DIR: /app/var/product-images
                 STOCK_API_URL: https://main-bvxea6i-76safdhxbwlwa.eu-5.platformsh.site/stocks/random
+                EVENT_PLATFORM_URL: https://event.prd.sdk.akeneo.cloud/api/v1
 
         build:
             flavor: none
