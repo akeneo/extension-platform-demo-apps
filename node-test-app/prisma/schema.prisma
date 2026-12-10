@@ -58,3 +58,89 @@ model SyncAttempt {
   @@index([type])
   @@map("sync_attempt")
 }
+
+// ---- Akeneo Event Platform ---------------------------------------------------
+
+// Singleton (id = 1): the subscriber/subscription this app holds on the Event
+// Platform, plus the recovery bookkeeping the supervisor works from.
+model Subscription {
+  id                 Int       @id @default(1)
+  subscriberId       String?   @map("subscriber_id")
+  subscriptionId     String?   @map("subscription_id")
+  status             String?
+  events             Json?
+  destinationUrl     String?   @map("destination_url")
+  secretPrimary      String?   @map("secret_primary")
+  secretSecondary    String?   @map("secret_secondary")
+  lastCheckedAt      DateTime? @map("last_checked_at")
+  notificationSecret String?   @map("notification_secret")
+  notificationUrl    String?   @map("notification_url")
+  suspendedAt        DateTime? @map("suspended_at")
+  suspensionSource   String?   @map("suspension_source") // system | user
+  suspensionReason   String?   @map("suspension_reason")
+  resumeAttempts     Int       @default(0) @map("resume_attempts")
+  nextResumeAt       DateTime? @map("next_resume_at")
+  lastResumedAt      DateTime? @map("last_resumed_at")
+  replayPending      Boolean   @default(false) @map("replay_pending")
+  nextReplayAt       DateTime? @map("next_replay_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+
+  @@map("subscription")
+}
+
+// Journal of what happened to the subscription and who decided it.
+model SubscriptionActivity {
+  id        Int      @id @default(autoincrement())
+  type      String   // notification | health_check | resume | replay | subscription | notifications_config
+  source    String   // platform | system | user
+  level     String   @default("info") // info | warn | error
+  message   String
+  details   Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("subscription_activity")
+}
+
+model SubscriptionReplay {
+  id              Int       @id @default(autoincrement())
+  replayId        String    @unique @map("replay_id")
+  subscriptionId  String    @map("subscription_id")
+  status          String    // pending | running | completed | partial | aborted | failed
+  source          String    // system | user
+  expectedCount   Int?      @map("expected_count")
+  requestedAt     DateTime? @map("requested_at")
+  selectionCutoff DateTime? @map("selection_cutoff")
+  lastProgressAt  DateTime? @map("last_progress_at")
+  completedAt     DateTime? @map("completed_at")
+  claimedCount    Int       @default(0) @map("claimed_count")
+  deliveredCount  Int       @default(0) @map("delivered_count")
+  retryCount      Int       @default(0) @map("retry_count")
+  expiredCount    Int       @default(0) @map("expired_count")
+  terminalReason  String?   @map("terminal_reason")
+  lastCheckedAt   DateTime? @map("last_checked_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+
+  @@map("subscription_replay")
+}
+
+// One row per CloudEvent received on the webhook. Its processing is tracked by
+// the linked sync_attempt (the worker's own log).
+model EventLog {
+  id            Int       @id @default(autoincrement())
+  eventId       String?   @map("event_id")
+  eventType     String?   @map("event_type")
+  eventTime     DateTime? @map("event_time")
+  subject       String?   // product uuid or product-model code
+  status        String    @default("queued") // queued | ignored | failed
+  reason        String?   // why it was ignored, or why queuing failed
+  syncAttemptId Int?      @map("sync_attempt_id")
+  replayed      Boolean   @default(false)
+  replayedAt    DateTime? @map("replayed_at")
+  payload       Json?
+  receivedAt    DateTime  @default(now()) @map("received_at")
+
+  @@index([eventId])
+  @@index([receivedAt])
+  @@map("event_log")
+}

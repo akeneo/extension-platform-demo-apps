@@ -30,6 +30,14 @@
                        class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors logs-link">
                         Logs
                     </a>
+                    <a href="/events"
+                       class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors events-link">
+                        Events
+                    </a>
+                    <a href="/subscription"
+                       class="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors subscription-link">
+                        Subscription
+                    </a>
                 </nav>
                 <div class="ml-auto flex items-center gap-3">
                     <span class="flex items-center gap-1.5 text-xs font-medium text-green-700 bg-green-50 border border-green-200 rounded-full px-3 py-1">
@@ -52,12 +60,16 @@
             const isStats = path.startsWith('/stats');
             const isAbout = path.startsWith('/about');
             const isLogs  = path.startsWith('/logs');
+            const isEvents = path.startsWith('/events');
+            const isSubscription = path.startsWith('/subscription');
             const active = 'bg-indigo-50 text-indigo-700';
             const inactive = 'text-gray-600 hover:bg-gray-100 hover:text-gray-800';
-            document.querySelector('.catalogue-link').className += ' ' + (!isStats && !isAbout && !isLogs ? active : inactive);
+            document.querySelector('.catalogue-link').className += ' ' + (!isStats && !isAbout && !isLogs && !isEvents && !isSubscription ? active : inactive);
             document.querySelector('.stats-link').className += ' ' + (isStats ? active : inactive);
             document.querySelector('.about-link').className += ' ' + (isAbout ? active : inactive);
             document.querySelector('.logs-link').className  += ' ' + (isLogs  ? active : inactive);
+            document.querySelector('.events-link').className += ' ' + (isEvents ? active : inactive);
+            document.querySelector('.subscription-link').className += ' ' + (isSubscription ? active : inactive);
 
             // Sync indicator
             const indicator = document.getElementById('sync-indicator');
